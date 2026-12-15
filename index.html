@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' blob:; form-action 'none'; img-src 'self' blob: data:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<meta name="theme-color" content="#faf7ee"><title>耳边日语</title>
+<link rel="apple-touch-icon" href="./apple-touch-icon.png"><link rel="icon" type="image/png" href="./apple-touch-icon.png">
+<style id="welcome">*{box-sizing:border-box}html{background:#faf7ee}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Microsoft Yahei",sans-serif;color:#203952}
+body:before{content:"";display:block;background:linear-gradient(90deg,#206c60 0 72%,#e2b24d 72% 82%,#b9412d 82%);height:5px}
+#shell{max-width:33rem;margin:auto;padding:clamp(62px,17vh,165px) 25px 32px;text-align:center}
+#shell header{display:flex;justify-content:center;align-items:center;gap:11px}
+#shell header img{width:48px;height:48px;transform:rotate(-6deg)}
+#shell header b{font:700 27px/1.4 'Songti SC',SimSun,serif;letter-spacing:.12em}
+#shell .pulse{display:flex;align-items:center;justify-content:center;gap:4px;margin:37px auto 31px;height:38px}
+#shell i{width:4px;height:20px;border-radius:9px;background:#32796c}
+#shell i:nth-child(3n){height:34px}#shell i:nth-child(4n){height:11px}#shell i:nth-child(2),#shell i:nth-last-child(2){height:26px}#shell i:nth-child(5){height:26px;background:#c79430}
+#shell i:nth-child(1),#shell i:last-child{height:8px}
+#shell i:nth-child(6){height:39px;background:#b9412d}
+#shell h1{margin:0 0 10px;font-size:21px;line-height:1.4}
+#shell p{font-size:16px;color:#536879;line-height:1.8;margin:0 auto 20px;text-wrap:pretty;max-width:21em}
+#shell details{margin:22px auto 0;max-width:360px}
+#shell summary{font-size:15px;cursor:pointer;color:#206c60}
+#shell input,#shell button{font:inherit;min-height:46px;border-radius:10px;padding:10px 13px;margin:12px 0 0}
+#shell input{width:100%;background:#fffefa;border:1px solid #c7cec9;outline-color:#206c60}
+#shell button{border:0;background:#206c60;color:white;cursor:pointer;padding-inline:24px}
+#shell button:disabled{opacity:.55}
+#shell [hidden]{display:none!important}
+#shell.busy .pulse i{animation:rise .68s infinite alternate ease-in-out}
+#shell.busy .pulse i:nth-child(even){animation-delay:-.55s}
+@keyframes rise{to{transform:scaleY(.32)}}@media(prefers-reduced-motion:reduce){#shell.busy .pulse i{animation:none}}
+</style></head>
+<body>
+<main id="shell" class="busy">
+<header><img alt="" src="./apple-touch-icon.png"><b>耳边日语</b></header>
+<div class="pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div aria-live="polite"><h1 id="headline">正在打开课件</h1><p id="help"></p></div>
+<button hidden id="again" type="button">重新加载</button>
+<details hidden id="more"><summary>粘贴完整链接</summary>
+<input type="password" aria-label="粘贴专属链接" id="addr" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="粘贴完整链接"><button type="button" id="enter">打开课件</button></details>
+<noscript>请使用支持 JavaScript 的浏览器打开。</noscript>
+</main>
+<script>
+;(()=>{'use strict'
+const by=id=>document.getElementById(id)
+const $headline=by('headline'),$help=by('help'),$more=by('more'),$again=by('again'),$addr=by('addr')
+function screen(h,p,mode){
+ by('shell').classList.toggle('busy',mode==='load')
+ $headline.textContent=h;$help.textContent=p;$more.hidden=mode!=='key';$again.hidden=mode!=='retry'
+}
+function invalid(){screen('链接不完整或已失效','请使用最近保存的完整链接，或重新扫描专属二维码。','key')}
+function fromBox(){
+ const v=$addr.value.trim()
+ $addr.value=''
+ try{
+ const link=new URL(v)
+ if(!/^#v1\.[A-Za-z0-9_-]{43}$/.test(link.hash)||link.origin!==location.origin||link.pathname!==location.pathname)return invalid()
+ history.replaceState(null,'',location.pathname+link.hash)
+ location.reload()
+ }catch{invalid()}
+}
+by('enter').onclick=fromBox
+$addr.onkeydown=e=>{if(e.key==='Enter')fromBox()}
+$again.onclick=()=>location.reload()
+addEventListener('hashchange',()=>location.reload())
+async function launch(){
+ const h=location.hash
+ if(!h)return screen('请使用专属链接','打开保存的完整链接，或扫描你的专属二维码。','key')
+ if(!/^#v1\.[A-Za-z0-9_-]{43}$/.test(h))return invalid()
+ if(!window.crypto?.subtle)return screen('浏览器暂不支持解密','请用手机的系统浏览器打开完整链接。','key')
+ const keyBytes=Uint8Array.from(atob(h.slice(4).replace(/-/g,'+').replace(/_/g,'/')+'='),x=>x.charCodeAt(0))
+ const canonical=btoa(String.fromCharCode(...keyBytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')
+ if(canonical!==h.slice(4))return invalid()
+ const key=await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['decrypt'])
+ keyBytes.fill(0)
+ const enc=new TextEncoder()
+ async function read(id){
+   const file='pack/'+id+'.bin'
+   let c
+   for(let attempt=0;attempt<3;attempt++){
+    const ctrl=new AbortController()
+    const timeout=setTimeout(()=>ctrl.abort(),/^(hd|uhd|talk)/.test(id)?90000:22000)
+    try{
+     const r=await fetch(file,{referrerPolicy:'no-referrer',credentials:'omit',redirect:'error',signal:ctrl.signal})
+     if(!r.ok)throw Object.assign(new Error('network'),{status:r.status})
+     c=new Uint8Array(await r.arrayBuffer())
+     if(c.length<30)throw new Error('network')
+     break
+    }catch(e){
+     if(attempt===2||(e.status>=400&&e.status<500))throw e
+     await new Promise(res=>setTimeout(res,400*(attempt+1)))
+    }finally{clearTimeout(timeout)}
+   }
+   return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:c.subarray(0,12),additionalData:enc.encode('mimi/v1/'+id),tagLength:128},key,c.subarray(12)))
+ }
+ let data
+ try{data=await read('core')}catch(e){
+   if(e.name==='OperationError')return invalid()
+   if(e.status===403)return screen('当前网络无法访问课件','请求被拦截。可以切换网络再试。','retry')
+   return screen('暂时无法加载','请检查网络，然后重试。','retry')
+ }
+ const voices=new Map(),pending=new Map(),sources=new Map()
+ function warm(group){
+  if(voices.has(group))return Promise.resolve(voices.get(group))
+  if(!pending.has(group))pending.set(group,read('s'+group).then(buf=>{voices.set(group,buf);return buf}).finally(()=>pending.delete(group)))
+  return pending.get(group)
+ }
+ function clip(ref){
+   const [group,start,len]=ref
+   if(!voices.has(group))return warm(group).then(()=>clip(ref))
+   const id=group+'-'+start
+   if(!sources.has(id))sources.set(id,URL.createObjectURL(new Blob([voices.get(group).subarray(start,start+len)],{type:'audio/mpeg'})))
+   return sources.get(id)
+ }
+ const long=new Map()
+ function recording(m){
+  if(!long.has(m)){
+   const list=[['talk'],['hd0','hd1'],['uhd0','uhd1','uhd2']][m]
+   long.set(m,Promise.all(list.map(read)).then(parts=>URL.createObjectURL(new Blob(parts,{type:m===0?'audio/mpeg':'video/mp4'}))).catch(e=>{long.delete(m);throw e}))
+  }
+  return long.get(m)
+ }
+ Object.defineProperty(window,'mimi',{value:Object.freeze({clip,warm,recording}),configurable:false})
+ const payload=JSON.parse(new TextDecoder().decode(data))
+ const theme=document.createElement('style')
+ theme.textContent=payload.css
+ by('welcome').replaceWith(theme)
+ document.title='耳边日语 · 初级上册'
+ document.body.innerHTML=payload.body
+ const lesson=document.createElement('script')
+ lesson.textContent=payload.js
+ document.body.appendChild(lesson)
+}
+launch().catch(()=>{if(by('shell'))screen('暂时无法打开','请重新加载课件。','retry')})
+})()
+</script></body></html>
