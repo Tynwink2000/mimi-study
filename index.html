@@ -73,25 +73,87 @@ async function launch(){
  const key=await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['decrypt'])
  keyBytes.fill(0)
  const enc=new TextEncoder()
- async function read(id){
+ const sizes={"core":999375,"hd0":11597286,"hd1":11597287,"s0":1448860,"s1":841756,"s10":1062964,"s11":1088884,"s12":1147900,"s13":1184788,"s14":1446292,"s15":1220044,"s16":1288684,"s17":1108972,"s18":1122244,"s19":1205500,"s2":700132,"s20":1201996,"s21":1328092,"s22":1257604,"s23":1333540,"s24":1282684,"s3":748228,"s4":784348,"s5":1016212,"s6":1067644,"s7":968140,"s8":1059724,"s9":923884,"talk":6346142,"uhd0":16000028,"uhd1":16000028,"uhd2":13324055}
+ async function request(id,range){
    const file='pack/'+id+'.bin'
-   let c
    for(let attempt=0;attempt<3;attempt++){
     const ctrl=new AbortController()
-    const timeout=setTimeout(()=>ctrl.abort(),/^(hd|uhd|talk)/.test(id)?90000:22000)
+    const timeout=setTimeout(()=>ctrl.abort(),45000)
     try{
-     const r=await fetch(file,{referrerPolicy:'no-referrer',credentials:'omit',redirect:'error',signal:ctrl.signal})
+     const headers=range?{Range:'bytes='+range[0]+'-'+range[1]}:{}
+     const r=await fetch(file,{headers,referrerPolicy:'no-referrer',credentials:'omit',redirect:'error',signal:ctrl.signal})
      if(!r.ok)throw Object.assign(new Error('network'),{status:r.status})
-     c=new Uint8Array(await r.arrayBuffer())
-     if(c.length<30)throw new Error('network')
-     break
+     const b=new Uint8Array(await r.arrayBuffer())
+     if(range&&r.status===206){
+       if(r.headers.get('Content-Range')!=='bytes '+range[0]+'-'+range[1]+'/'+sizes[id]||b.length!==range[1]-range[0]+1)throw new Error('partial')
+     }else if(b.length!==sizes[id])throw new Error('network')
+     return b
     }catch(e){
-     if(attempt===2||(e.status>=400&&e.status<500))throw e
-     await new Promise(res=>setTimeout(res,400*(attempt+1)))
+     if(attempt===2||(e.status>=400&&e.status<500&&e.status!==408&&e.status!==429))throw e
+     await new Promise(res=>setTimeout(res,450*(attempt+1)))
     }finally{clearTimeout(timeout)}
    }
+ }
+ async function decode(id,c){
    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:c.subarray(0,12),additionalData:enc.encode('mimi/v1/'+id),tagLength:128},key,c.subarray(12)))
  }
+ async function read(id){return decode(id,await request(id))}
+ const partial=new Map()
+ let currentMode=-1
+ async function download(list,mode){
+   const step=1024*1024
+   const total=list.reduce((sum,id)=>sum+sizes[id],0)
+   const pieces=list.map(id=>{
+    if(!partial.has(id))partial.set(id,new Map())
+    return partial.get(id)
+   })
+   const jobs=[]
+   let loaded=0
+   function show(){
+    if(currentMode!==mode)return
+    const hint=document.querySelector('#mediaPane small')
+    if(hint)hint.textContent='正在加载'+['音频','高清视频',' 4K 视频'][mode]+' · '+Math.floor(100*loaded/total)+'%'
+   }
+   for(let i=0;i<list.length;i++){
+    const id=list[i],size=sizes[id]
+    for(let offset=0;offset<size;offset+=step){
+     if(pieces[i].has(offset))loaded+=pieces[i].get(offset).length
+     else jobs.push([i,id,offset,Math.min(size,offset+step)-1])
+    }
+   }
+   show()
+   let error=null,at=0
+   async function worker(){
+    while(!error&&at<jobs.length){
+     const [i,id,start,end]=jobs[at++]
+     if(pieces[i].has(start))continue
+     try{
+      const b=await request(id,[start,end])
+      if(b.length===sizes[id]){
+       for(let offset=0;offset<b.length;offset+=step){
+        if(pieces[i].has(offset))continue
+        const v=b.subarray(offset,offset+step)
+        pieces[i].set(offset,v);loaded+=v.length
+       }
+      }else if(!pieces[i].has(start)){pieces[i].set(start,b);loaded+=b.length}
+      show()
+     }catch(e){error=e}
+    }
+   }
+   await Promise.all(Array.from({length:4},worker))
+   if(error)throw error
+   const parts=[]
+   for(let i=0;i<list.length;i++){
+    const id=list[i],buf=new Uint8Array(sizes[id])
+    for(const [start,bytes] of pieces[i])buf.set(bytes,start)
+    try{parts.push(await decode(id,buf))}
+    catch(e){partial.delete(id);throw e}
+   }
+   for(const id of list)partial.delete(id)
+   return parts
+ }
+
+
  let data
  try{data=await read('core')}catch(e){
    if(e.name==='OperationError')return invalid()
@@ -113,9 +175,10 @@ async function launch(){
  }
  const long=new Map()
  function recording(m){
+  currentMode=m
   if(!long.has(m)){
    const list=[['talk'],['hd0','hd1'],['uhd0','uhd1','uhd2']][m]
-   long.set(m,Promise.all(list.map(read)).then(parts=>URL.createObjectURL(new Blob(parts,{type:m===0?'audio/mpeg':'video/mp4'}))).catch(e=>{long.delete(m);throw e}))
+   long.set(m,download(list,m).then(parts=>URL.createObjectURL(new Blob(parts,{type:m===0?'audio/mpeg':'video/mp4'}))).catch(e=>{long.delete(m);throw e}))
   }
   return long.get(m)
  }
