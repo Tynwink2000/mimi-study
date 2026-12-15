@@ -78,12 +78,33 @@ async function launch(){
    const file='pack/'+id+'.bin'
    for(let attempt=0;attempt<3;attempt++){
     const ctrl=new AbortController()
-    const timeout=setTimeout(()=>ctrl.abort(),45000)
+    let timeout
+    const resetTimer=()=>{clearTimeout(timeout);timeout=setTimeout(()=>ctrl.abort(),60000)}
+    resetTimer()
     try{
      const headers=range?{Range:'bytes='+range[0]+'-'+range[1]}:{}
      const r=await fetch(file,{headers,referrerPolicy:'no-referrer',credentials:'omit',redirect:'error',signal:ctrl.signal})
      if(!r.ok)throw Object.assign(new Error('network'),{status:r.status})
-     const b=new Uint8Array(await r.arrayBuffer())
+     const expect=range&&r.status===206?range[1]-range[0]+1:sizes[id]
+     let b
+     if(r.body&&r.body.getReader){
+      const reader=r.body.getReader()
+      b=new Uint8Array(expect)
+      let used=0
+      for(;;){
+       const {value,done}=await reader.read()
+       if(done)break
+       if(!value||!value.length)continue
+       resetTimer()
+       if(used+value.length>expect){ctrl.abort();throw new Error('overflow')}
+       b.set(value,used)
+       used+=value.length
+      }
+      if(used!==expect)throw new Error('incomplete')
+     }else{
+      clearTimeout(timeout)
+      b=new Uint8Array(await r.arrayBuffer())
+     }
      if(range&&r.status===206){
        if(r.headers.get('Content-Range')!=='bytes '+range[0]+'-'+range[1]+'/'+sizes[id]||b.length!==range[1]-range[0]+1)throw new Error('partial')
      }else if(b.length!==sizes[id])throw new Error('network')
@@ -101,7 +122,7 @@ async function launch(){
  const partial=new Map()
  let currentMode=-1
  async function download(list,mode){
-   const step=1024*1024
+   const step=256*1024
    const total=list.reduce((sum,id)=>sum+sizes[id],0)
    const pieces=list.map(id=>{
     if(!partial.has(id))partial.set(id,new Map())
