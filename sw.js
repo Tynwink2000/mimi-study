@@ -1,8 +1,8 @@
 'use strict';
 const SCOPE=self.registration.scope
 const NAME='mimi-shell-'+new URL(SCOPE).pathname+'-'
-const CURRENT=NAME+'ca7e20279776a8a7c6'
-const FILES={"./":"14508db8672622fef832efb76b1174cf7091959459438e71fd62b30e90efd6af","apple-touch-icon.png":"716440659322c186cabb1642c7c2323ca3acea08c4a0afead423c0152e76a1bf","app.webmanifest":"51ccdce12a5afcdda1bf4517febc4b27553b57306cfdb8f2ab2e798082e8c960","apple.webmanifest":"54c444c316e79ea33c69c34e6b31621634e267b3c1f74456b1c0608ca26c40dd","icon-192.png":"3d62d42f869767c34293f4f810a34890e666092f88fd9a5341301d1caf9f00f3","icon-512.png":"ffc27a26e75a8a0ed3d3870ba4d785570a0f0d3a59a0e98bfe5ae20ee6659db2","maskable-512.png":"4446eb3a425e381f7fec97114c0f5b4cb16224f9c4c5884204112e6c54dbe91d","pack/core.bin?v=e30298b684f9":"e30298b684f9318858be7d7d9008c1b4217ed8e663d8743ece79b738933226ce"}
+const CURRENT=NAME+'59145f549346fc727d'
+const FILES={"./":"e9722e2d9003613c848c2c82310d7ff1676b588b74c034568bd10ad4f7d8fe11","apple-touch-icon.png":"716440659322c186cabb1642c7c2323ca3acea08c4a0afead423c0152e76a1bf","app.webmanifest":"51ccdce12a5afcdda1bf4517febc4b27553b57306cfdb8f2ab2e798082e8c960","apple.webmanifest":"54c444c316e79ea33c69c34e6b31621634e267b3c1f74456b1c0608ca26c40dd","icon-192.png":"3d62d42f869767c34293f4f810a34890e666092f88fd9a5341301d1caf9f00f3","icon-512.png":"ffc27a26e75a8a0ed3d3870ba4d785570a0f0d3a59a0e98bfe5ae20ee6659db2","maskable-512.png":"4446eb3a425e381f7fec97114c0f5b4cb16224f9c4c5884204112e6c54dbe91d","pack/core.bin?v=0e63bc0d4019":"0e63bc0d401902a4d39b4be42f990e459731fb4fd63d101f2fc2a6da3b1f8660"}
 const url=file=>new URL(file,SCOPE).href
 const byURL=new Map(Object.keys(FILES).map(x=>[url(x),x]))
 async function getFile(cache,name) {
